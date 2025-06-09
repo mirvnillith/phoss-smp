@@ -16,6 +16,7 @@ import java.security.KeyStore;
 import java.security.NoSuchAlgorithmException;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
+import java.time.OffsetDateTime;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.annotation.Nonnull;
@@ -75,6 +76,9 @@ public final class SMPKeyManager extends AbstractGlobalSingleton
 
   private KeyStore m_aKeyStore;
   private KeyStore.PrivateKeyEntry m_aKeyEntry;
+  private OffsetDateTime m_aFutureKeyStartDateTime;
+  private KeyStore m_aFutureKeyStore;
+  private KeyStore.PrivateKeyEntry m_aFutureKeyEntry;
 
   private static void _setKeyStoreValid (final boolean bValid)
   {
@@ -97,8 +101,8 @@ public final class SMPKeyManager extends AbstractGlobalSingleton
 
     // Load the key store and get the signing key
     final LoadedKeyStore aLoadedKeyStore = KeyStoreHelper.loadKeyStore (SMPServerConfiguration.getKeyStoreType (),
-                                                                        SMPServerConfiguration.getKeyStorePath (),
-                                                                        SMPServerConfiguration.getKeyStorePassword ());
+            SMPServerConfiguration.getKeyStorePath (),
+            SMPServerConfiguration.getKeyStorePassword ());
     if (aLoadedKeyStore.isFailure ())
     {
       _loadError (aLoadedKeyStore.getError (), LoadedKeyStore.getLoadError (aLoadedKeyStore));
@@ -107,9 +111,9 @@ public final class SMPKeyManager extends AbstractGlobalSingleton
     m_aKeyStore = aLoadedKeyStore.getKeyStore ();
 
     final LoadedKey <KeyStore.PrivateKeyEntry> aLoadedKey = KeyStoreHelper.loadPrivateKey (m_aKeyStore,
-                                                                                           SMPServerConfiguration.getKeyStorePath (),
-                                                                                           SMPServerConfiguration.getKeyStoreKeyAlias (),
-                                                                                           SMPServerConfiguration.getKeyStoreKeyPassword ());
+            SMPServerConfiguration.getKeyStorePath (),
+            SMPServerConfiguration.getKeyStoreKeyAlias (),
+            SMPServerConfiguration.getKeyStoreKeyPassword ());
     if (aLoadedKey.isFailure ())
     {
       _loadError (aLoadedKey.getError (), LoadedKey.getLoadError (aLoadedKey));
@@ -118,10 +122,44 @@ public final class SMPKeyManager extends AbstractGlobalSingleton
 
     m_aKeyEntry = aLoadedKey.getKeyEntry ();
     LOGGER.info ("SMPKeyManager successfully initialized with keystore '" +
-                 SMPServerConfiguration.getKeyStorePath () +
-                 "' and alias '" +
-                 SMPServerConfiguration.getKeyStoreKeyAlias () +
-                 "'");
+            SMPServerConfiguration.getKeyStorePath () +
+            "' and alias '" +
+            SMPServerConfiguration.getKeyStoreKeyAlias () +
+            "'");
+
+    m_aFutureKeyStartDateTime = SMPServerConfiguration.getFutureKeyStoreTimestamp();
+    if (m_aFutureKeyStartDateTime != null)
+    {
+      // Load the future key store and get the future signing key
+      final LoadedKeyStore aLoadedFutureKeyStore = KeyStoreHelper.loadKeyStore (SMPServerConfiguration.getFutureKeyStoreType (),
+              SMPServerConfiguration.getFutureKeyStorePath (),
+              SMPServerConfiguration.getFutureKeyStorePassword ());
+      if (aLoadedFutureKeyStore.isFailure ())
+      {
+        _loadError (aLoadedFutureKeyStore.getError (), LoadedKeyStore.getLoadError (aLoadedFutureKeyStore));
+        throw new InitializationException (s_sInitError);
+      }
+      m_aFutureKeyStore = aLoadedFutureKeyStore.getKeyStore ();
+
+      final LoadedKey <KeyStore.PrivateKeyEntry> aLoadedFutureKey = KeyStoreHelper.loadPrivateKey (m_aFutureKeyStore,
+              SMPServerConfiguration.getFutureKeyStorePath (),
+              SMPServerConfiguration.getFutureKeyStoreKeyAlias (),
+              SMPServerConfiguration.getFutureKeyStoreKeyPassword ());
+      if (aLoadedFutureKey.isFailure ())
+      {
+        _loadError (aLoadedFutureKey.getError (), LoadedKey.getLoadError (aLoadedFutureKey));
+        throw new InitializationException (s_sInitError);
+      }
+
+      m_aFutureKeyEntry = aLoadedFutureKey.getKeyEntry ();
+      LOGGER.info ("SMPKeyManager successfully prepared with future keystore '" +
+              SMPServerConfiguration.getFutureKeyStorePath () +
+              "' and alias '" +
+              SMPServerConfiguration.getFutureKeyStoreKeyAlias () +
+              "' for switch at " +
+              m_aFutureKeyStartDateTime.toString());
+    }
+
     _setKeyStoreValid (true);
   }
 
@@ -142,13 +180,34 @@ public final class SMPKeyManager extends AbstractGlobalSingleton
   }
 
   /**
+   * @return <code>true</code> if the future key store is to be used, <code>false</code> if normal key store is to be used
+   */
+  private boolean isFutureKeyStore () {
+    return m_aFutureKeyStartDateTime != null && OffsetDateTime.now ().isBefore (m_aFutureKeyStartDateTime);
+  }
+
+  /**
    * @return The configured keystore. May be <code>null</code> if loading failed. In that case check
    *         the result of {@link #getInitializationError()}.
    */
   @Nullable
   public KeyStore getKeyStore ()
   {
-    return m_aKeyStore;
+    return isFutureKeyStore ()
+            ? m_aFutureKeyStore
+            : m_aKeyStore;
+  }
+
+  /**
+   * @return The configured keystore key password. May be <code>null</code> if loading failed. In that case check
+   *         the result of {@link #getInitializationError()}.
+   */
+  @Nullable
+  private char[] getKeyStoreKeyPassword ()
+  {
+    return isFutureKeyStore ()
+            ? SMPServerConfiguration.getFutureKeyStoreKeyPassword ()
+            : SMPServerConfiguration.getKeyStoreKeyPassword ();
   }
 
   /**
@@ -158,15 +217,18 @@ public final class SMPKeyManager extends AbstractGlobalSingleton
   @Nullable
   public KeyStore.PrivateKeyEntry getPrivateKeyEntry ()
   {
-    return m_aKeyEntry;
+    return isFutureKeyStore ()
+            ? m_aFutureKeyEntry
+            : m_aKeyEntry;
   }
 
   @Nullable
   public X509Certificate getPrivateKeyCertificate ()
   {
-    if (m_aKeyEntry != null)
+    final KeyStore.PrivateKeyEntry aPrivateKeyEntry = getPrivateKeyEntry ();
+    if (aPrivateKeyEntry != null)
     {
-      final Certificate aCert = m_aKeyEntry.getCertificate ();
+      final Certificate aCert = aPrivateKeyEntry.getCertificate ();
       if (aCert instanceof X509Certificate)
         return (X509Certificate) aCert;
     }
@@ -187,7 +249,7 @@ public final class SMPKeyManager extends AbstractGlobalSingleton
   {
     // Key manager
     final KeyManagerFactory aKeyManagerFactory = KeyManagerFactory.getInstance (KeyManagerFactory.getDefaultAlgorithm ());
-    aKeyManagerFactory.init (getKeyStore (), SMPServerConfiguration.getKeyStoreKeyPassword ());
+    aKeyManagerFactory.init (getKeyStore (), getKeyStoreKeyPassword ());
 
     // Trust manager
     final TrustManager [] aTrustManagers;
@@ -229,10 +291,10 @@ public final class SMPKeyManager extends AbstractGlobalSingleton
    *         Some XMLDSig specific stuff failed
    */
   public void signXML (@Nonnull final Element aElementToSign, @Nonnull final ESMPRESTType eRESTType)
-                                                                                                     throws NoSuchAlgorithmException,
-                                                                                                     InvalidAlgorithmParameterException,
-                                                                                                     MarshalException,
-                                                                                                     XMLSignatureException
+          throws NoSuchAlgorithmException,
+          InvalidAlgorithmParameterException,
+          MarshalException,
+          XMLSignatureException
   {
     ValueEnforcer.notNull (aElementToSign, "ElementToSign");
     ValueEnforcer.notNull (eRESTType, "RESTType");
@@ -248,11 +310,11 @@ public final class SMPKeyManager extends AbstractGlobalSingleton
     // * Peppol SMP Spec 1.3.0 changed from SHA-1 to SHA-256
     final String sDigestAlgo = DigestMethod.SHA256;
     final Reference aReference = aSignatureFactory.newReference ("",
-                                                                 aSignatureFactory.newDigestMethod (sDigestAlgo, null),
-                                                                 new CommonsArrayList <> (aSignatureFactory.newTransform (Transform.ENVELOPED,
-                                                                                                                          (TransformParameterSpec) null)),
-                                                                 (String) null,
-                                                                 (String) null);
+            aSignatureFactory.newDigestMethod (sDigestAlgo, null),
+            new CommonsArrayList <> (aSignatureFactory.newTransform (Transform.ENVELOPED,
+                    (TransformParameterSpec) null)),
+            (String) null,
+            (String) null);
 
     // Create the SignedInfo.
     // * Before Peppol SMP Spec 1.2.0 this was EXCLUSIVE, since 1.2.0 it is
@@ -281,21 +343,23 @@ public final class SMPKeyManager extends AbstractGlobalSingleton
         throw new IllegalStateException ("Unsupported REST type");
     }
     final SignedInfo aSingedInfo = aSignatureFactory.newSignedInfo (aSignatureFactory.newCanonicalizationMethod (sC18N,
-                                                                                                                 (C14NMethodParameterSpec) null),
-                                                                    aSignatureFactory.newSignatureMethod (sSignatureMethod,
-                                                                                                          (SignatureMethodParameterSpec) null),
-                                                                    new CommonsArrayList <> (aReference));
+                    (C14NMethodParameterSpec) null),
+            aSignatureFactory.newSignatureMethod (sSignatureMethod,
+                    (SignatureMethodParameterSpec) null),
+            new CommonsArrayList <> (aReference));
+
+    final KeyStore.PrivateKeyEntry aPrivateKeyEntry = getPrivateKeyEntry ();
 
     // Create the KeyInfo containing the X509Data.
     final KeyInfoFactory aKeyInfoFactory = aSignatureFactory.getKeyInfoFactory ();
-    final X509Certificate aCert = (X509Certificate) m_aKeyEntry.getCertificate ();
+    final X509Certificate aCert = (X509Certificate) aPrivateKeyEntry.getCertificate ();
     final X509Data aX509Data = aKeyInfoFactory.newX509Data (new CommonsArrayList <> (aCert.getSubjectX500Principal ()
-                                                                                          .getName (), aCert));
+            .getName (), aCert));
     final KeyInfo aKeyInfo = aKeyInfoFactory.newKeyInfo (new CommonsArrayList <> (aX509Data));
 
     // Create a DOMSignContext and specify the RSA PrivateKey and
     // location of the resulting XMLSignature's parent element.
-    final DOMSignContext aSignContext = new DOMSignContext (m_aKeyEntry.getPrivateKey (), aElementToSign);
+    final DOMSignContext aSignContext = new DOMSignContext (aPrivateKeyEntry.getPrivateKey (), aElementToSign);
 
     // Create the XMLSignature, but don't sign it yet.
     final XMLSignature aSignature = aSignatureFactory.newXMLSignature (aSingedInfo, aKeyInfo);

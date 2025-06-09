@@ -25,6 +25,8 @@ import com.helger.phoss.smp.CSMPServer;
 import com.helger.phoss.smp.ESMPRESTType;
 import com.helger.security.keystore.EKeyStoreType;
 
+import java.time.OffsetDateTime;
+
 /**
  * This class provides easy access to certain configuration properties using
  * {@link SMPConfigProvider}.
@@ -41,6 +43,13 @@ public final class SMPServerConfiguration
   public static final String KEY_SMP_KEYSTORE_PASSWORD = "smp.keystore.password";
   public static final String KEY_SMP_KEYSTORE_KEY_ALIAS = "smp.keystore.key.alias";
   public static final String KEY_SMP_KEYSTORE_KEY_PASSWORD = "smp.keystore.key.password";
+
+  public static final String KEY_SMP_FUTURE_KEYSTORE_TIMESTAMP = "smp.future.keystore.timestamp";
+  public static final String KEY_SMP_FUTURE_KEYSTORE_TYPE = "smp.future.keystore.type";
+  public static final String KEY_SMP_FUTURE_KEYSTORE_PATH = "smp.future.keystore.path";
+  public static final String KEY_SMP_FUTURE_KEYSTORE_PASSWORD = "smp.future.keystore.password";
+  public static final String KEY_SMP_FUTURE_KEYSTORE_KEY_ALIAS = "smp.future.keystore.key.alias";
+  public static final String KEY_SMP_FUTURE_KEYSTORE_KEY_PASSWORD = "smp.future.keystore.key.password";
 
   public static final String KEY_SMP_TRUSTSTORE_TYPE = "smp.truststore.type";
   public static final String KEY_SMP_TRUSTSTORE_PATH = "smp.truststore.path";
@@ -81,7 +90,7 @@ public final class SMPServerConfiguration
   public static final boolean DEFAULT_SMP_STATUS_SHOW_CERTIFICATE_DATES = false;
 
   public static final String DEFAULT_SMP_BDXR2_CERTIFICATE_MIME_CODE = EMimeContentType.APPLICATION.buildMimeType ("base64")
-                                                                                                   .getAsString ();
+          .getAsString ();
   public static final String DEFAULT_SMP_BDXR2_CERTIFICATE_TYPE_CODE = "bdxr-as4-signing-encryption";
 
   public static final Timeout DEFAULT_SML_REQUEST_TIMEOUT = Timeout.ofSeconds (30);
@@ -110,6 +119,13 @@ public final class SMPServerConfiguration
     return _getConfig ().getAsString (KEY_SMP_BACKEND);
   }
 
+  @Nullable
+  public static OffsetDateTime getFutureKeyStoreTimestamp() {
+    final String sTimestamp = _getConfig ().getAsString (KEY_SMP_FUTURE_KEYSTORE_TIMESTAMP);
+    return sTimestamp == null
+            ? null
+            : OffsetDateTime.parse(sTimestamp);
+  }
   /**
    * @return The type to the keystore. This is usually JKS. Property
    *         <code>smp.keystore.type</code>.
@@ -119,6 +135,17 @@ public final class SMPServerConfiguration
   public static EKeyStoreType getKeyStoreType ()
   {
     final String sType = _getConfig ().getAsString (KEY_SMP_KEYSTORE_TYPE);
+    return EKeyStoreType.getFromIDCaseInsensitiveOrDefault (sType, EKeyStoreType.JKS);
+  }
+
+  /**
+   * @return The type to the future keystore. This is usually JKS. Property
+   *         <code>smp.keystore.future.type</code>.
+   */
+  @Nonnull
+  public static EKeyStoreType getFutureKeyStoreType ()
+  {
+    final String sType = _getConfig ().getAsString (KEY_SMP_FUTURE_KEYSTORE_TYPE);
     return EKeyStoreType.getFromIDCaseInsensitiveOrDefault (sType, EKeyStoreType.JKS);
   }
 
@@ -133,6 +160,16 @@ public final class SMPServerConfiguration
   }
 
   /**
+   * @return The path to the future keystore. May be a classpath or an absolute file
+   *         path. Property <code>smp.future.keystore.path</code>.
+   */
+  @Nullable
+  public static String getFutureKeyStorePath ()
+  {
+    return _getConfig ().getAsString (KEY_SMP_FUTURE_KEYSTORE_PATH);
+  }
+
+  /**
    * @return The password required to open the keystore. Property
    *         <code>smp.keystore.password</code>.
    */
@@ -140,6 +177,16 @@ public final class SMPServerConfiguration
   public static char [] getKeyStorePassword ()
   {
     return _getConfig ().getAsCharArray (KEY_SMP_KEYSTORE_PASSWORD);
+  }
+
+  /**
+   * @return The password required to open the future keystore. Property
+   *         <code>smp.future.keystore.password</code>.
+   */
+  @Nullable
+  public static char [] getFutureKeyStorePassword ()
+  {
+    return _getConfig ().getAsCharArray (KEY_SMP_FUTURE_KEYSTORE_PASSWORD);
   }
 
   /**
@@ -153,6 +200,16 @@ public final class SMPServerConfiguration
   }
 
   /**
+   * @return The alias of the SMP key in the future keystore. Property
+   *         <code>smp.keystore.key.alias</code>.
+   */
+  @Nullable
+  public static String getFutureKeyStoreKeyAlias ()
+  {
+    return _getConfig ().getAsString (KEY_SMP_FUTURE_KEYSTORE_KEY_ALIAS);
+  }
+
+  /**
    * @return The password used to access the private key. May be different than
    *         the password to the overall keystore. Property
    *         <code>smp.keystore.key.password</code>.
@@ -161,6 +218,17 @@ public final class SMPServerConfiguration
   public static char [] getKeyStoreKeyPassword ()
   {
     return _getConfig ().getAsCharArray (KEY_SMP_KEYSTORE_KEY_PASSWORD);
+  }
+
+  /**
+   * @return The password used to access the future private key. May be different than
+   *         the password to the overall keystore. Property
+   *         <code>smp.future.keystore.key.password</code>.
+   */
+  @Nullable
+  public static char [] getFutureKeyStoreKeyPassword ()
+  {
+    return _getConfig ().getAsCharArray (KEY_SMP_FUTURE_KEYSTORE_KEY_PASSWORD);
   }
 
   /**
@@ -280,7 +348,7 @@ public final class SMPServerConfiguration
   public static boolean isRestRemoteQueryAPIDisabled ()
   {
     return _getConfig ().getAsBoolean (KEY_SMP_REST_REMOTE_QUERY_API_DISABLED,
-                                       DEFAULT_SMP_REST_REMOTE_QUERY_API_DISABLED);
+            DEFAULT_SMP_REST_REMOTE_QUERY_API_DISABLED);
   }
 
   /**
@@ -303,7 +371,7 @@ public final class SMPServerConfiguration
   public static boolean isStatusShowCertificateDates ()
   {
     return _getConfig ().getAsBoolean (KEY_SMP_STATUS_SHOW_CERTIFICATE_DATES,
-                                       DEFAULT_SMP_STATUS_SHOW_CERTIFICATE_DATES);
+            DEFAULT_SMP_STATUS_SHOW_CERTIFICATE_DATES);
   }
 
   /**
